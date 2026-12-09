@@ -41,7 +41,7 @@ language sql security definer set search_path = public as $$
 $$;
 
 -- The class password that opens docs/data/bundle.enc. Released only to a valid profile.
--- Set it once (never in the repo):  insert into app_secret values ('class', '<password>') on conflict (k) do update set v = excluded.v;
+-- tools/build.mjs writes the statement to content/supabase-secret.sql (gitignored); run it in the SQL editor whenever the build says the key changed.
 create table if not exists app_secret (k text primary key, v text not null);
 alter table app_secret enable row level security;
 

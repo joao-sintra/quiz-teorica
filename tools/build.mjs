@@ -5,9 +5,9 @@
 import { readdir, readFile, writeFile, mkdir, rm, mkdtemp } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join, dirname, relative, extname } from 'node:path';
+import { join, dirname, relative, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
 import { deriveKey, seal, pack, decrypt, newSalt } from '../docs/crypto.js';
@@ -107,8 +107,21 @@ function readImage(spec, tmp, slide = false) {
   return { bytes: readFileSync(`${out}.jpg`), type: 'image/jpeg' };
 }
 
-async function password() {
+// For the real content/ folder the key is random and lives in content/.key (gitignored): nobody types or knows it,
+// the app gets it from Supabase after a profile login (supabase.sql). Other folders (demo) still ask for a password.
+async function password(src) {
   if (process.env.QUIZ_PASSWORD) return process.env.QUIZ_PASSWORD;
+  if (src === join(root, 'content')) {
+    const keyFile = join(src, '.key');
+    if (!existsSync(keyFile)) {
+      await writeFile(keyFile, randomBytes(24).toString('base64url') + '\n');
+      console.log('Chave nova criada em content/.key.');
+    }
+    const key = readFileSync(keyFile, 'utf8').trim();
+    // base64url has no quote characters, so it is safe inside the SQL string.
+    await writeFile(join(src, 'supabase-secret.sql'), `insert into app_secret values ('class', '${key}') on conflict (k) do update set v = excluded.v;\n`);
+    return key;
+  }
   // shortcut: input is echoed to the terminal, use QUIZ_PASSWORD if someone is watching the screen.
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const a = await rl.question('Password: ');
@@ -130,7 +143,7 @@ async function keyFor(pass, bundlePath) {
 }
 
 async function main() {
-  const src = process.argv[2] ?? join(root, 'content');
+  const src = process.argv[2] ? resolve(process.argv[2]) : join(root, 'content');
   const files = (await readdir(src, { recursive: true })).filter((f) => f.endsWith('.json')).sort();
   if (files.length === 0) throw new Error(`Nenhum .json em ${src}`);
 
@@ -164,7 +177,7 @@ async function main() {
   }
   if (errors.length) throw new Error(`Conteúdo inválido, nada foi cifrado:\n  ${errors.join('\n  ')}`);
 
-  const pass = await password();
+  const pass = await password(src);
   if (pass.length < MIN_PASSWORD) throw new Error(`Password curta: usa pelo menos ${MIN_PASSWORD} caracteres.`);
 
   const bundlePath = join(outDir, 'bundle.enc');
@@ -215,6 +228,7 @@ async function main() {
   await writeFile(bundlePath, JSON.stringify(await pack(key, salt, data)));
 
   const n = topics.reduce((s, t) => s + t.perguntas.length, 0);
+  if (src === join(root, 'content') && !reused) console.log('Chave do bundle mudou: corre o SQL de content/supabase-secret.sql no Supabase (SQL editor).');
   console.log(`${data.cadeiras.length} cadeira(s), ${topics.length} tema(s), ${n} pergunta(s), ${[...written.keys()].filter((k) => k.startsWith('img:')).length} imagem(ns), ${[...written.keys()].filter((k) => k.startsWith('slide:')).length} slide(s) -> ${relative(root, outDir)}`);
 }
 
