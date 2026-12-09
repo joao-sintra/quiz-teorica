@@ -48,6 +48,8 @@ A document may be listed in both tests. The build warns about topics whose `docu
 node --test                          # crypto, validation, pdf2md
 node tools/pdf2md.mjs                # materia/**/*.pdf -> .md next to each PDF
 node tools/testes.mjs                # pick which documents come up in 1º / 2º teste
+node tools/kit.mjs SAD               # materia/SAD -> kit/SAD.zip (md + figure pages + prompt) for an external LLM
+node tools/import.mjs <zip>          # validate the LLM's zip and write it to content/
 node tools/build.mjs                 # validate content/, prompt password, write docs/data/
 node tools/build.mjs content.example # synthetic demo content (password demo-quiz-teorica)
 python3 -m http.server -d docs 8000  # local preview (fetch needs http, not file://)
